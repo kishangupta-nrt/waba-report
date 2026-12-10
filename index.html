@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NRT Doctors WABA Billing Dashboard</title>
+<meta name="claude:search" content="Stakeholder dashboard for WhatsApp Business API (WABA) billing of NRT doctors and clinics, July to November 2026. Shows per-user utility and marketing message volume, billed, paid and pending amounts by month with charts and a searchable table. Similar to a billing or usage analytics report.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f5f6f8;--card:#fff;--tx:#1c2430;--mut:#667085;--bd:#e3e7ed;--ut:#2f6fed;--mk:#f08a24;--pd:#1f9d63;--pn:#d9453d;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12161c;--card:#1b212b;--tx:#e8ecf2;--mut:#98a2b3;--bd:#2b3340;--ut:#5b93ff;--mk:#ffa24d;--pd:#3ec485;--pn:#ff6b62;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12161c;--card:#1b212b;--tx:#e8ecf2;--mut:#98a2b3;--bd:#2b3340;--ut:#5b93ff;--mk:#ffa24d;--pd:#3ec485;--pn:#ff6b62;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.w{max-width:1200px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:22px;margin:0}h2{font-size:15px;margin:0 0 10px}
+.sub{color:var(--mut);margin:4px 0 16px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+select,input{background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;font:inherit}
+.g{display:grid;gap:12px}.k{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.c2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr));margin-top:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px}
+.kv{font-size:22px;font-weight:700}.kl{color:var(--mut);font-size:12px}
+.ch{position:relative;height:280px}
+.sc{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:820px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}
+th:first-child,td:first-child,td:nth-child(2),th:nth-child(2){text-align:left;white-space:normal}
+th{color:var(--mut);font-weight:600;font-size:12px;cursor:pointer;position:sticky;top:0;background:var(--card)}
+.pn{color:var(--pn);font-weight:600}.pdc{color:var(--pd);font-weight:600}
+.pb{height:6px;background:var(--bd);border-radius:4px;min-width:70px;overflow:hidden}.pb i{display:block;height:100%;background:var(--pd)}
+.note{color:var(--mut);font-size:12px;margin-top:14px}
+@media print{.bar{display:none}body{background:#fff}}
+</style>
+</head>
+<body>
+<div class="w">
+<h1>NRT Doctors – WABA Billing Dashboard</h1>
+<div class="sub">WhatsApp Business messaging usage and billing, July – November 2026 · Source: “NRT Doctors WABA Billing” sheet, re-verified 10 Dec 2026</div>
+<div class="bar"><label>Period <select id="mf"></select></label><label>Service <select id="sf"><option value="all">All</option><option>Prepaid</option><option>Postpaid</option><option value="na">Not in list</option></select></label><input id="q" placeholder="Search clinic / user…"></div>
+<div class="g k" id="kpi"></div>
+<div class="g c2">
+<div class="card"><h2>Message volume by month</h2><div class="ch"><canvas id="c1"></canvas></div></div>
+<div class="card"><h2>Billed vs paid vs pending (₹, incl. GST)</h2><div class="ch"><canvas id="c2"></canvas></div></div>
+<div class="card"><h2>Top 10 users by message volume</h2><div class="ch"><canvas id="c3"></canvas></div></div>
+<div class="card"><h2>Pending amount by account status</h2><div class="ch"><canvas id="c4"></canvas></div></div>
+<div class="card"><h2>Monthly summary</h2><div class="sc"><table id="ms"></table></div></div>
+</div>
+<div class="card" style="margin-top:12px"><h2>Monthly breakdown by user <select id="mm" style="margin-left:8px"><option value="tot">Total messages</option><option value="u">Utility messages</option><option value="m">Marketing messages</option><option value="b">Billed (₹)</option><option value="p">Paid (₹)</option><option value="pn">Pending (₹)</option></select></h2><div class="sc" style="max-height:420px"><table id="mx"></table></div></div>
+<div class="card" style="margin-top:12px"><h2>Per-user usage &amp; payments <span class="kl" id="cnt"></span></h2><div class="sc"><table id="ut"></table></div></div>
+<div class="note">Amounts are the “Total Amt + GST” per bill. A bill counts as paid only when Payment Status = “Payment Recieved”; all other billed amounts are pending. July covers billing till 18 July only. Totals are recalculated from user rows (the sheet’s own TOTAL rows for Sep and Nov omit some rows). Service type, status and wallet balance come from the account list supplied on 10 Dec (blank = not on list). Prepaid balance is the current wallet balance. Nov row for Manha Clinic is billed as Sep+Oct+Nov.</div>
+</div>
+<script>
+// [name, Jul, Aug, Sep, Oct, Nov]; cell=[utility,marketing,amountInclGST,paid(1/0)] or 0
+const R=[
+["AASHWI ENT",[1022,2198,2852,0],[294,197,343,0],0,0,0],
+["Anwesha Womens Care",[414,214,413,1],0,0,[136,108,177,0],[391,324,524,0]],
+["Ayurphysio Clinic",[5836,486,3047,1],[9107,398,4359,1],[5152,0,2219,1],[5219,0,2248,1],[3682,377,2000,1]],
+["Ayushree Ayurveda",0,[135,1,59,0],[70,0,30,0],[127,0,55,0],[174,0,75,0]],
+["Babydoctor",[351,0,151,1],[81,0,35,0],[6,0,3,0],0,0],
+["Bhanusamaj Arogyam",[275,0,118,0],[212,0,91,0],[204,0,88,0],[279,0,120,0],[197,0,85,0]],
+["Caspian Healthcare",0,[3066,468,1834,1],[4230,1490,3457,1],[2127,405,1361,1],[3196,498,1923,0]],
+["Childrens Orthopedic & Deformity Solution",[174,2435,2747,1],[182,2606,2938,1],[163,2,72,1],[273,1,119,1],[181,6,85,1]],
+["City Smile Dental Studio",[118,84,143,1],[55,54,83,0],[86,38,79,0],[29,29,44,0],[27,32,47,0]],
+["Delhifoot",[556,24,266,1],[456,1,197,0],[240,1,104,0],[214,0,92,0],[196,0,84,0]],
+["Derma Avenue",[450,0,194,1],[288,0,124,0],[191,0,82,0],0,[483,0,208,0]],
+["Dermatology and Beyond",[1533,0,660,1],[777,0,335,1],[261,0,112,1],[756,0,326,1],[785,0,338,1]],
+["Dermax Clinic",0,0,[900,176,581,1],[648,234,536,1],[1378,511,1154,1]],
+["Digestive Liver Clinic",[1538,3957,5005,1],[1852,3489,4626,1],[1237,3424,4290,1],[1688,5562,6831,1],[1771,4392,5583,1]],
+["Rajarethinam Homoeopathic Clinic",[2168,0,934,1],[2166,0,933,1],[1381,0,595,1],0,[3638,0,1567,0]],
+["Docty Clinics",0,[1326,0,571,0],0,0,0],
+["Dr Morepen Health Centre",0,[17295,6,7456,0],[6927,2,2986,0],[5556,1,2394,1],[2685,0,1156,0]],
+["Dr Megha Suneja",0,[0,4791,5258,0],[10,397,440,0],0,0],
+["Ecure Health Care Pvt Ltd",0,[180,3362,3767,1],0,0,0],
+["Genoryx Longevity",0,[1635,0,704,1],[649,0,280,1],[1056,0,455,1],[1341,0,578,0]],
+["Hayatt Hospital",[371,200,379,1],[48,6,27,0],[3,0,1,0],[2,2,3,0],[11,0,5,0]],
+["Heartmate Institute",[990,0,426,1],[1688,0,727,1],[570,0,245,1],[30,0,13,0],[1132,0,488,0]],
+["Idrishti Eye Hospital",[3,0,1,0],0,0,0,0],
+["Jambaghi Eye Institute",[3434,0,1479,1],[4409,0,1899,1],[3548,0,1528,1],[3791,0,1633,1],[3402,0,1465,1]],
+["Manha Clinic",0,[5049,0,2175,0],0,0,[6435,0,2772,0]],
+["Mansa Neurology",[2569,0,1106,1],[2787,0,1200,1],[2298,0,990,1],[2276,0,980,1],[1995,0,859,0]],
+["Maruthi Spine Chiropractic",[19,0,8,0],[50,0,22,0],[41,0,18,0],[4,0,2,0],[6,0,3,0]],
+["Medinova Clinic",[1593,859,1629,1],[1272,3552,4446,0],[469,101,313,1],[1150,272,794,1],[1019,222,683,0]],
+["Mindly Health",0,[35,0,15,0],[17,0,7,0],[8,0,3,0],[13,0,6,0]],
+["MS Skin Clinic",[779,0,336,0],0,0,0,0],
+["Munjal Clinic",[1032,0,444,1],0,[1760,2200,3172,1],[1970,2131,3187,0],[2224,4905,6341,1]],
+["Navthehra",0,[336,0,145,1],[369,0,159,1],[249,131,251,1],[162,44,118,0]],
+["Neo Spine Clinic",0,[2388,1939,3156,1],0,0,0],
+["Orthotech Clinic",[919,324,751,1],[1212,353,909,1],[589,168,438,1],[650,150,445,1],[892,247,655,1]],
+["Pragati Womens Hospital",[1218,0,525,1],[125,0,54,0],[332,0,143,0],[324,0,140,0],[315,0,136,0]],
+["Prime ENT Centre",[1916,0,825,1],[2371,0,1021,1],[1915,0,825,1],[1411,0,608,1],[1081,0,466,1]],
+["R L Gastrocare",[2419,0,1042,1],[2387,0,1028,1],[1005,0,433,1],[572,0,246,1],[575,0,248,0]],
+["Sankalp (Dr AK Jain’s IVF)",[1841,0,793,0],[2562,0,1103,0],[1789,0,771,0],0,0],
+["Shri Akal Purakh Hospital",0,0,0,[0,3,3,0],[0,188,206,0]],
+["Siddhivinayak Hospital",[545,2,237,1],[1061,0,457,1],[853,0,367,1],[724,0,312,1],[750,0,323,1]],
+["Soumya Skin Clinic",[3945,691,2457,0],[1964,180,1043,0],[781,0,336,0],[853,0,367,0],0],
+["Sri Ram Hospital",0,[179,5725,6360,1],[35,0,15,1],[2090,0,900,1],[3824,1795,3617,1]],
+["Sukhayu Hospital",[2692,653,1876,1],[3709,792,2467,1],[1858,384,1222,1],[2780,647,1907,1],[2305,572,1620,1]],
+["Tara Multispecialty Hospital",0,[162,22,94,1],[0,31,34,1],[0,12,13,1],[0,9,10,1]],
+["The Family Dental Hospital",[235,31,135,1],[146,30,96,0],[70,9,40,0],[65,12,41,0],[74,7,40,0]],
+["Vivant Clinic",[3690,0,1589,1],[4238,0,1825,1],[2557,0,1101,1],[3525,0,1518,1],[2890,0,1245,1]],
+["My Doctor's Clinic",0,0,[300,0,129,0],[692,0,298,0],[396,0,171,0]],
+["Dr Ninad Gor",0,[2315,3130,4432,1],[1531,0,659,1],[1757,0,757,1],[1375,0,592,1]],
+["Hormone Diabetes",0,[4124,1426,3341,1],[3689,1260,2972,0],[1813,636,1479,0],[745,257,603,0]],
+["Bespoke Dental",0,[248,44,155,0],[217,52,151,1],[175,43,123,1],[235,56,163,1]],
+["Medfirst Healthcare Pvt Ltd",0,[2578,0,1110,1],[1227,0,528,1],[1533,0,660,1],[1765,205,985,0]],
+["MIPSI (Meerut Inst. of Pain & Sports Injury)",0,0,[29,1,14,0],[128,0,55,0],[29,0,12,0]],
+["Dr Siddharth’s Bone & Joint Care",0,0,[52,0,22,0],0,0],
+["Drb Plus Pvt Ltd",0,0,0,[716,0,308,0],[888,0,382,0]],
+["Dr Pinak DasGupta",0,0,0,[451,0,194,1],[280,4,125,1]],
+["Prettivaesthenics",0,0,[14,98,114,0],[36,93,118,0],[28,164,192,0]],
+["sushruth93",0,0,[700,159,476,0],[763,168,513,0],[662,145,444,0]],
+["Dr Bharat’s Diabetes & Thyroid Clinic",0,0,0,[1482,0,638,1],[1330,0,573,1]],
+["Aaradhya Fertility Centre",0,0,0,[92,3,43,0],[404,1,175,0]],
+["Ali Clinic",0,0,0,[531,1,230,1],[594,0,256,1]],
+["Cuticure Skin Clinic",0,0,0,[1759,0,758,1],[2018,0,869,1]],
+["Blissfull Child Clinic",0,0,0,[326,0,140,1],[717,3,312,1]],
+["RASHA Health Care",0,0,0,[16,3,10,0],[596,0,257,1]],
+["Dr Dixit Kumar Thakur",0,0,0,0,[569,0,245,1]]
+];
+const INFO={"Anwesha Womens Care":"InActive|Postpaid","Ayurphysio Clinic":"Active|Prepaid|8255","Ayushree Ayurveda":"Active|Postpaid","Babydoctor":"InActive|Postpaid","Bhanusamaj Arogyam":"InActive|Postpaid","Caspian Healthcare":"InActive|Postpaid","Childrens Orthopedic & Deformity Solution":"Active|Prepaid|9030","City Smile Dental Studio":"InActive|Postpaid","Delhifoot":"InActive|Postpaid","Derma Avenue":"Karix|Postpaid","Dermatology and Beyond":"InActive|Postpaid","Dermax Clinic":"Active|Prepaid|9021","Digestive Liver Clinic":"Active|Prepaid|10000","Rajarethinam Homoeopathic Clinic":"Karix|Postpaid","Docty Clinics":"InActive|Postpaid","Dr Morepen Health Centre":"Unknown|Postpaid","Dr Megha Suneja":"InActive|Postpaid","Ecure Health Care Pvt Ltd":"InActive|Postpaid","Genoryx Longevity":"InActive|Postpaid","Hayatt Hospital":"InActive|Postpaid","Heartmate Institute":"InActive|Postpaid","Jambaghi Eye Institute":"Active|Prepaid|8535","Manha Clinic":"Karix|Postpaid","Mansa Neurology":"Payment wait|Postpaid","Maruthi Spine Chiropractic":"InActive|Postpaid","Medinova Clinic":"InActive|Postpaid","Mindly Health":"InActive|Postpaid","MS Skin Clinic":"Restricted by Meta|Postpaid","Munjal Clinic":"InActive|Postpaid","Navthehra":"InActive|Postpaid","Neo Spine Clinic":"InActive|Prepaid|10000","Orthotech Clinic":"InActive|Postpaid","Pragati Womens Hospital":"InActive|Postpaid","Prime ENT Centre":"InActive|Postpaid","R L Gastrocare":"InActive|Postpaid","Sankalp (Dr AK Jain’s IVF)":"InActive|Postpaid","Shri Akal Purakh Hospital":"InActive|Postpaid","Siddhivinayak Hospital":"Active|Prepaid|10000","Soumya Skin Clinic":"InActive|Postpaid","Sri Ram Hospital":"Active|Prepaid|7283","Sukhayu Hospital":"InActive|Postpaid","Tara Multispecialty Hospital":"Active|Prepaid|9870","The Family Dental Hospital":"InActive|Postpaid","My Doctor's Clinic":"InActive|Postpaid","Dr Ninad Gor":"Active|Prepaid|9309","Hormone Diabetes":"InActive|Postpaid","Bespoke Dental":"InActive|Postpaid","Medfirst Healthcare Pvt Ltd":"InActive|Postpaid","MIPSI (Meerut Inst. of Pain & Sports Injury)":"InActive|Postpaid","Dr Siddharth’s Bone & Joint Care":"InActive|Postpaid","Dr Pinak DasGupta":"Active|Prepaid|8775","Prettivaesthenics":"InActive|Postpaid","sushruth93":"InActive|Postpaid","Dr Bharat’s Diabetes & Thyroid Clinic":"Active|Prepaid|9427","Aaradhya Fertility Centre":"InActive|Postpaid","Cuticure Skin Clinic":"Active|Prepaid|9263","Blissfull Child Clinic":"Active|Prepaid|9547","RASHA Health Care":"Active|Prepaid|10000","Pragati Womens Hospital":"InActive|Postpaid"};
+const ML=['Jul (till 18)','Aug','Sep','Oct','Nov'];
+const fmt=n=>Math.round(n).toLocaleString('en-IN'),inr=n=>'₹'+fmt(n);
+let sortK='tot',sortD=-1,charts={};
+const mf=document.getElementById('mf');
+mf.innerHTML='<option value="all">Jul – Nov (all)</option>'+ML.map((m,i)=>`<option value="${i}">${m}</option>`).join('');
+const inf=n=>{const a=(INFO[n]||'—|—').split('|');return{st:a[0],ty:a[1],bal:+a[2]||0}};
+function agg(cells){let u=0,m=0,b=0,p=0;cells.forEach(c=>{if(c){u+=c[0];m+=c[1];b+=c[2];if(c[3])p+=c[2]}});return{u,m,tot:u+m,b,p,pn:b-p}}
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
+function mk(id,cfg){if(charts[id])charts[id].destroy();Chart.defaults.color=css('--mut');Chart.defaults.borderColor=css('--bd');charts[id]=new Chart(document.getElementById(id),cfg)}
+function render(){
+ const sv=document.getElementById('sf').value,RS=R.filter(r=>{const t=inf(r[0]).ty;return sv==='all'||(sv==='na'?t==='—':t===sv)});
+ const mon=ML.map((_,i)=>agg(RS.map(r=>r[i+1])));
+ const sel=mf.value,idx=sel==='all'?[0,1,2,3,4]:[+sel],q=document.getElementById('q').value.toLowerCase();
+ let rows=RS.map(r=>({n:r[0],...inf(r[0]),...agg(idx.map(i=>r[i+1]))})).filter(x=>x.tot>0||x.b>0);
+ const T=agg(idx.map(i=>0)),S=rows.reduce((a,x)=>({u:a.u+x.u,m:a.m+x.m,b:a.b+x.b,p:a.p+x.p}),{u:0,m:0,b:0,p:0});
+ const pn=S.b-S.p,rate=S.b?S.p/S.b*100:0;
+ document.getElementById('kpi').innerHTML=[['Total messages',fmt(S.u+S.m),''],['Utility messages',fmt(S.u),'var(--ut)'],['Marketing messages',fmt(S.m),'var(--mk)'],['Active users',rows.length,''],['Prepaid wallet balance',inr(rows.filter(x=>x.ty==='Prepaid').reduce((a,x)=>a+x.bal,0)),''],['Total billed',inr(S.b),''],['Paid',inr(S.p),'var(--pd)'],['Pending',inr(pn),'var(--pn)'],['Collection rate',rate.toFixed(1)+'%','']].map(k=>`<div class="card"><div class="kl">${k[0]}</div><div class="kv" style="color:${k[2]||'inherit'}">${k[1]}</div></div>`).join('');
+ mk('c1',{type:'bar',data:{labels:ML,datasets:[{label:'Utility',data:mon.map(x=>x.u),backgroundColor:css('--ut')},{label:'Marketing',data:mon.map(x=>x.m),backgroundColor:css('--mk')}]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{stacked:true},y:{stacked:true,ticks:{callback:v=>fmt(v)}}}}});
+ mk('c2',{type:'bar',data:{labels:ML,datasets:[{label:'Paid',data:mon.map(x=>x.p),backgroundColor:css('--pd')},{label:'Pending',data:mon.map(x=>x.pn),backgroundColor:css('--pn')}]},options:{responsive:true,maintainAspectRatio:false,scales:{x:{stacked:true},y:{stacked:true,ticks:{callback:v=>'₹'+fmt(v)}}},plugins:{tooltip:{callbacks:{label:c=>c.dataset.label+': '+inr(c.raw)}}}}});
+ const top=[...rows].sort((a,b)=>b.tot-a.tot).slice(0,10);
+ mk('c3',{type:'bar',data:{labels:top.map(x=>x.n.length>26?x.n.slice(0,25)+'…':x.n),datasets:[{label:'Utility',data:top.map(x=>x.u),backgroundColor:css('--ut')},{label:'Marketing',data:top.map(x=>x.m),backgroundColor:css('--mk')}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,scales:{x:{stacked:true,ticks:{callback:v=>fmt(v)}},y:{stacked:true}}}});
+ document.getElementById('ms').innerHTML='<tr><th>Month</th><th>Utility</th><th>Marketing</th><th>Total msgs</th><th>Billed</th><th>Paid</th><th>Pending</th></tr>'+mon.map((x,i)=>`<tr><td>${ML[i]}</td><td>${fmt(x.u)}</td><td>${fmt(x.m)}</td><td>${fmt(x.tot)}</td><td>${inr(x.b)}</td><td class="pdc">${inr(x.p)}</td><td class="pn">${inr(x.pn)}</td></tr>`).join('')+(()=>{const a=agg(RS.flatMap(r=>r.slice(1)));return`<tr><td><b>Total</b></td><td><b>${fmt(a.u)}</b></td><td><b>${fmt(a.m)}</b></td><td><b>${fmt(a.tot)}</b></td><td><b>${inr(a.b)}</b></td><td class="pdc">${inr(a.p)}</td><td class="pn">${inr(a.pn)}</td></tr>`})();
+
+ const byS={};rows.forEach(x=>{const k=x.st;byS[k]=(byS[k]||0)+(x.b-x.p)});const ks=Object.keys(byS).filter(k=>byS[k]>0);
+ mk('c4',{type:'doughnut',data:{labels:ks,datasets:[{data:ks.map(k=>byS[k]),backgroundColor:['#d9453d','#f08a24','#2f6fed','#1f9d63','#8a63d2','#98a2b3']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{tooltip:{callbacks:{label:c=>c.label+': '+inr(c.raw)}}}}});
+ const mm=document.getElementById('mm').value,isA=['b','p','pn'].includes(mm),cv=x=>isA?inr(x):fmt(x);
+ const cell=(r,i)=>{const c=r[i+1];if(!c)return{u:0,m:0,tot:0,b:0,p:0,pn:0};const a=agg([c]);return a};
+ const mr=RS.map(r=>{const v=[0,1,2,3,4].map(i=>cell(r,i)[mm]);return{n:r[0],v,t:v.reduce((a,b)=>a+b,0)}}).filter(x=>x.t>0&&x.n.toLowerCase().includes(q)).sort((a,b)=>b.t-a.t);
+ const ct=[0,1,2,3,4].map(i=>mr.reduce((a,x)=>a+x.v[i],0));
+ document.getElementById('mx').innerHTML='<tr><th>User</th>'+ML.map(m=>'<th>'+m+'</th>').join('')+'<th>Total</th></tr>'+mr.map(x=>'<tr><td>'+x.n+'</td>'+x.v.map(v=>'<td>'+(v?cv(v):'–')+'</td>').join('')+'<td><b>'+cv(x.t)+'</b></td></tr>').join('')+'<tr><td><b>Total</b></td>'+ct.map(v=>'<td><b>'+cv(v)+'</b></td>').join('')+'<td><b>'+cv(ct.reduce((a,b)=>a+b,0))+'</b></td></tr>';
+ rows=rows.map(x=>({...x,pn:x.b-x.p,pct:x.b?x.p/x.b*100:0})).filter(x=>x.n.toLowerCase().includes(q));
+ rows.sort((a,b)=>['n','ty','st'].includes(sortK)?sortD*-1*String(a[sortK]).localeCompare(String(b[sortK])):sortD*(a[sortK]-b[sortK]));
+ const H=[['n','User'],['ty','Service'],['st','Status'],['u','Utility'],['m','Marketing'],['tot','Total msgs'],['b','Billed'],['p','Paid'],['pn','Pending'],['pct','Paid %']];
+ document.getElementById('ut').innerHTML='<tr>'+H.map(h=>`<th data-k="${h[0]}">${h[1]}${sortK===h[0]?(sortD<0?' ▼':' ▲'):''}</th>`).join('')+'</tr>'+rows.map(x=>`<tr><td>${x.n}</td><td>${x.ty}${x.ty==='Prepaid'?' <span class=kl>(₹'+fmt(x.bal)+')</span>':''}</td><td>${x.st}</td><td>${fmt(x.u)}</td><td>${fmt(x.m)}</td><td>${fmt(x.tot)}</td><td>${inr(x.b)}</td><td class="pdc">${inr(x.p)}</td><td class="${x.pn?'pn':''}">${inr(x.pn)}</td><td><div class="pb"><i style="width:${x.pct}%"></i></div></td></tr>`).join('');
+ document.getElementById('cnt').textContent='('+rows.length+' users)';
+ document.querySelectorAll('#ut th').forEach(t=>t.onclick=()=>{const k=t.dataset.k;sortD=sortK===k?-sortD:-1;sortK=k;render()});
+}
+mf.onchange=render;document.getElementById('sf').onchange=render;document.getElementById('mm').onchange=render;document.getElementById('q').oninput=render;render();
+</script>
+</body>
+</html>
